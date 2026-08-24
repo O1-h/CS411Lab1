@@ -2,6 +2,9 @@
 //!
 //! Complete the TODOs below.
 
+use std::thread;
+use std::time::Instant;
+
 /// Given: sums all prime numbers below `limit` using trial division.
 /// Deliberately unoptimized (that's the point -- it's the CPU-bound
 /// sequential baseline you're going to parallelize and benchmark).
@@ -34,6 +37,40 @@ fn is_prime(n: u64) -> bool {
 /// reduction. See the assignment, Part B,
 /// Requirement 1.
 pub fn parallel_sum_of_primes(limit: u64, num_threads: usize) -> u64 {
+    if limit < 2 {
+        return 0;
+    }
+    let chunk_size = (limit - 2) / num_threads as u64+1;
+    let mut total = 0;
+
+    thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for t in 0..num_threads {
+            let start = 2 + t as u64 * chunk_size;
+            let mut end = start + chunk_size;
+            if end > limit {
+                end = limit;
+            }
+            if start < limit {
+                let handle = scope.spawn(move || {
+                    let mut sum = 0;
+                    let mut n = start;
+                    while n < end {
+                        if is_prime(n) {
+                            sum += n;
+                        }
+                        n += 1;
+                    }
+                    sum
+                });
+                handles.push(handle);
+            }
+        }
+        for handle in handles {
+            total += handle.join().unwrap();
+        }
+    });
+    total
     // TODO: divide [2, limit) into `num_threads` contiguous chunks,
     // spawn one std::thread per chunk (each summing primes in its
     // chunk via is_prime), join all threads, and sum the partial
@@ -41,7 +78,6 @@ pub fn parallel_sum_of_primes(limit: u64, num_threads: usize) -> u64 {
     // needing Arc, since is_prime doesn't need any shared mutable
     // state -- only `limit` and each chunk's bounds, which can be
     // captured by the closures directly.
-    raise_not_implemented()
 }
 
 fn raise_not_implemented() -> u64 {
@@ -59,8 +95,18 @@ fn raise_not_implemented() -> u64 {
 /// your estimated `s`. This is a rough estimate, not an exact
 /// decomposition -- document your reasoning in Lab1_Theory.pdf.
 pub fn measure_sequential_fraction(limit: u64) -> f64 {
-    // TODO
-    raise_not_implemented() as f64
+    let small_limit = limit / 1000;
+
+    let t1 = Instant::now();
+    sequential_sum_of_primes(small_limit);
+    let small_time = t1.elapsed().as_secs_f64();
+
+    let t2 = Instant::now();
+    sequential_sum_of_primes(limit);
+    let big_time = t2.elapsed().as_secs_f64();
+
+    let s = small_time / big_time;
+    s
 }
 
 pub fn amdahl_speedup(s: f64, n: f64) -> f64 {
